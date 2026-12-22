@@ -1,0 +1,184 @@
+{
+  "comment": "The assets DragonFight ships, each with its origin and licence (ps5/tools/build-assets.py). Add each new one here, with its licence: only assets with a clear licence are shipped.",
+  "sources": {
+    "download": "files fetched at pinned SHA-256 hashes into build/ps5/downloads/: the asset pack's (SaschaWillems/Vulkan-Assets at a27c0e584434) whose licences are clear",
+    "generated": "ps5/tools/generate_assets.py: geometry and noise written there, or CC0 files it downloads (Poly Haven; Khronos's glTF-Sample-Assets at f36bfdabd1031c3cf6689a50570b8cdf3678b49c) at pinned SHA-256 hashes",
+    "file": "a file kept in this repository (ps5/assets/)"
+  },
+  "assets": [
+    {
+      "path": "Roboto-Medium.ttf",
+      "from": "download",
+      "used_by": [
+        "*"
+      ],
+      "title": "Roboto Medium",
+      "author": "Christian Robertson (Google Fonts)",
+      "licence": "Apache-2.0",
+      "url": "https://fonts.google.com/specimen/Roboto",
+      "licence_file": "licenses/Apache-2.0.txt",
+      "files": {
+        "": [
+          "https://raw.githubusercontent.com/SaschaWillems/Vulkan-Assets/a27c0e584434d59b7c7a714e9180eefca6f0ec4b/Roboto-Medium.ttf",
+          "8559132c89ad51d8a2ba5b171887a44a7ba93776e205f553573de228e64b45f8"
+        ]
+      }
+    },
+    {
+      "path": "models/dragonfight/pip",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/pip",
+      "used_by": [
+        "*"
+      ],
+      "title": "Pip (DragonFight character)",
+      "author": "The DragonFight project owner",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/thornback",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/thornback",
+      "used_by": [
+        "*"
+      ],
+      "title": "Thornback (DragonFight character)",
+      "author": "The DragonFight project owner",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/backdrop",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/backdrop",
+      "used_by": [
+        "*"
+      ],
+      "title": "Medieval coast backdrop (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/tower",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/tower",
+      "used_by": [
+        "*"
+      ],
+      "title": "Mossy stone tower (side ledges) (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/platform",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/platform",
+      "used_by": [
+        "*"
+      ],
+      "title": "Floating meadow island (platforms) (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/castle",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/castle",
+      "used_by": [
+        "*"
+      ],
+      "title": "Blue harbor castle (scenery) (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_autumn",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_autumn",
+      "used_by": [
+        "*"
+      ],
+      "title": "Autumn grove island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_dungeon",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_dungeon",
+      "used_by": [
+        "*"
+      ],
+      "title": "Watchpost island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_meadow2",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_meadow2",
+      "used_by": [
+        "*"
+      ],
+      "title": "Long meadow island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_mushroom",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_mushroom",
+      "used_by": [
+        "*"
+      ],
+      "title": "Mushroom glade island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_ruins",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_ruins",
+      "used_by": [
+        "*"
+      ],
+      "title": "Ruined shrine island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_hay",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_hay",
+      "used_by": [
+        "*"
+      ],
+      "title": "Hay bale island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/env/isle_snow",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/env/isle_snow",
+      "used_by": [
+        "*"
+      ],
+      "title": "Snowbound island (DragonFight)",
+      "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    }
+  ]
+}
