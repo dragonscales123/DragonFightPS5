@@ -7,6 +7,8 @@ before it lands and comes back tougher.
 
 Title ID `PPSA99219`, rendered at 4K and 60 fps on the console.
 
+**Latest release: [v1.0.0](https://github.com/dragonscales123/DragonFightPS5/releases/tag/v1.0.0)**, the PPSA99219 folder ready to copy to the console, with the source of every part.
+
 - **Your dragon**: Pip, a rigged model with hand-keyed animations (idle, walk, fly,
   flap, parachute, pump, tumble, cheer), blended per dragon.
 - **Rivals**: Thornback dragons that power up when they land safely: pink, then
