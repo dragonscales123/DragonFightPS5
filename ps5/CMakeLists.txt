@@ -13,6 +13,11 @@ cmake_minimum_required(VERSION 3.20)
 project(ps5_vulkan_samples C CXX)
 
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# Paths compiled into the program (__FILE__ in asserts and logs, debug info) are written
+# relative to the folder holding the title and its sibling checkouts, so a build carries
+# no home directory.
+get_filename_component(PS5_STACK_DIR "${ROOT}/.." ABSOLUTE)
+add_compile_options("-ffile-prefix-map=${PS5_STACK_DIR}/=")
 # The title's name, from its identity: klog's prefix and the menu's heading
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/sce_sys/param.json param_json)
 string(JSON PS5_TITLE_NAME GET "${param_json}" localizedParameters en-US titleName)

@@ -86,6 +86,12 @@ def check_zip(zip_path, folder):
     return count
 
 
+def local(path):
+    """A source path from the notices: relative to the folder holding the title and its siblings."""
+    p = Path(path)
+    return p if p.is_absolute() else ROOT.parent / p
+
+
 def archive(repo, revision, prefix, dest):
     with open(dest, "wb") as out:
         subprocess.run(["git", "-C", str(repo), "archive", "--format=tar.gz", f"--prefix={prefix}/", revision],
@@ -124,11 +130,11 @@ def main():
         src = p["source"]
         if src["kind"] == "git":
             name = f'{p["id"]}-{src["revision"][:12]}'
-            archive(src["path"], src["revision"], name, out / "source" / f"{name}.tar.gz")
+            archive(local(src["path"]), src["revision"], name, out / "source" / f"{name}.tar.gz")
             sources.append((f"{name}.tar.gz", p["name"], f'{src["remote"]} at {src["revision"]}'))
             for sub, info in src.get("submodules", {}).items():
                 sname = f'{p["id"]}-{Path(sub).name}-{info["revision"][:12]}'
-                archive(Path(src["path"]) / sub, info["revision"], sname, out / "source" / f"{sname}.tar.gz")
+                archive(local(src["path"]) / sub, info["revision"], sname, out / "source" / f"{sname}.tar.gz")
                 sources.append((f"{sname}.tar.gz", f'{sub}, a submodule of the title', f'{info["remote"]} at {info["revision"]}'))
             if src.get("built_with_sdk"):
                 sdk = ROOT.parent / "PS5_PayloadSDK"

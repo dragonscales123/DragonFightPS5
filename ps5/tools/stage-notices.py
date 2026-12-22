@@ -21,6 +21,7 @@ Copyright (C) 2026 Mihawk
 SPDX-License-Identifier: MIT
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -181,6 +182,13 @@ def main():
         source=dict(kind="fixed", revision="ps5-payload-dev SDK v0.42 release archives",
                     url="https://github.com/ps5-payload-dev/sdk/releases/tag/v0.42")))
 
+    # A source path in the notices is relative to the folder holding the title and its
+    # sibling checkouts (package-release.py resolves it there): no home directory in a
+    # published title.
+    for p in parts:
+        src = p["source"]
+        if src.get("path") and os.path.isabs(src["path"]):
+            src["path"] = os.path.relpath(src["path"], ROOT.parent)
     (out / "components.json").write_text(json.dumps(parts, indent=1, ensure_ascii=False) + "\n")
     has_kit = any(p["id"] == "ui-kit" for p in parts)
     legal = LEGAL.format(name=name, rule="=" * (len(name) + 12), kit=" and the UI kit" if has_kit else "",
