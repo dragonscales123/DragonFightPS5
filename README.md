@@ -25,7 +25,8 @@ Title ID `PPSA99219`, rendered at 4K and 60 fps on the console.
   the painting.
 - **Sound**: every sound effect and both music tracks (a title waltz and a jig) are
   synthesized live by the game, in D Dorian.
-- **Modes**: 1 player, 2 players co-op, 2 players versus.
+- **Modes**: 1 player, 2 players co-op, 2 players versus. Both two-player modes have
+  been tested and work on the console.
 
 ## Controls
 
