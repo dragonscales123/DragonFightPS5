@@ -108,6 +108,20 @@ app="$root/dist/$title_id"
 mkdir -p "$app/sce_sys" "$app/sce_module" "$app/shaders/glsl"
 "$tool" self --sign --in "$work/eboot.elf.new" --out "$app/eboot.bin" --magic 0x1D3D154F
 "$tool" self --inspect --file "$app/eboot.bin" > /dev/null
+# contentVersion: the release version 1.MMM.BBB as XX.YYY.ZZZ (ps5/version.txt, then the
+# build number from ps5/build-number.txt; docs/NOTES.md). The console compares it to find
+# updates, and ProsperoStore's catalog reads it from the committed ps5/sce_sys/param.json
+# at the release tag, not from the ZIP: refuse a build where they disagree.
+python3 - "$param" "$ps5/version.txt" "$ps5/build-number.txt" <<'PY'
+import json, sys
+have = json.load(open(sys.argv[1]))["contentVersion"]
+major, minor = map(int, open(sys.argv[2]).read().split("."))
+want = f"{major:02d}.{minor:03d}.{int(open(sys.argv[3]).read()):03d}"
+if have != want:
+    sys.exit(f"link-title.sh: ps5/sce_sys/param.json has contentVersion {have}, but this build "
+             f"is {want} (ps5/version.txt, ps5/build-number.txt). Bump them in the same commit.")
+print(f"==> contentVersion {want}")
+PY
 cp "$param" "$app/sce_sys/param.json"
 for asset in icon0.png pic0.dds pic1.dds snd0.at9; do
     [[ -f $ps5/sce_sys/$asset ]] && cp "$ps5/sce_sys/$asset" "$app/sce_sys/$asset"

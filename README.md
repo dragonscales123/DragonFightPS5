@@ -78,6 +78,13 @@ game is one program on that base, `examples/dragonfight/dragonfight.cpp`. One fi
 here also went back to the template: the glTF loader now reads 8-bit as well as 16-bit
 joint indices (`base/VulkanglTFModel.cpp`).
 
+## Version numbers
+
+Releases are numbered `1.MMM.BBB`: the game's version (1.1 is `1.001`), then the PS5
+build number (`015`). The PS5 sees this number as the game's version, so an update is
+recognised as one, and the log names it. Releases are tagged the same way: `v1.001.015`.
+The first release, v1.0.0, came before this scheme.
+
 ## Licences
 
 The foundation is MIT (`LICENSE.md`, Sascha Willems'; the template's PS5 layer is under

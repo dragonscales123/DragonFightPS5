@@ -19,7 +19,7 @@ coding assistant).
 | Builds 11-12 | Title screen with a close-up camera and mode menu, music, two-player co-op and versus, rivals' visible power-up; the title uses the open meadow island. |
 | Build 13 | The backdrop repainted at 3808 x 2176; text drawn sharp at 4K; spinners, twelve stages, smarter rivals, arrows across the top. |
 | Build 14 | Models for the shark-fish, the storm clouds and the spinners; clouds light up before a spark. |
-| Build 15 (v1.1.0) | Nothing hurts a player once the wave is cleared; spinners moved off the islands; rivals under a parachute pass them. |
+| Build 15 (v1.001.015) | Nothing hurts a player once the wave is cleared; spinners moved off the islands; rivals under a parachute pass them. |
 
 ## 2. The program
 
@@ -137,6 +137,12 @@ light bar per player through `pad_player_vibrate` / `pad_player_light_bar`.
 - During development the title was deployed file by file over the console's FTP
   server with a SHA-256 check per upload, eboot last. The eboot is a SELF: the console
   shows its decrypted size, so size checks do not apply to it.
+- Versions are `1.MMM.BBB`: the game's version, then the build number; build 15 of 1.1 is
+  `1.001.015`, tagged `v1.001.015`. For every build that goes out, bump
+  `ps5/build-number.txt` (and `ps5/version.txt` for a new game version) **and** set the
+  same number as `contentVersion` in `ps5/sce_sys/param.json` (`01.001.015`), in the same
+  commit. The console compares `contentVersion`, and ProsperoStore's catalog reads it from
+  that committed file at the release tag. The build stops when they disagree.
 - The console's address is private: it never goes into the repository or logs.
 - The title writes its best score to `dragonfight_best.txt` in its folder.
 

@@ -20,6 +20,9 @@ get_filename_component(PS5_STACK_DIR "${ROOT}/.." ABSOLUTE)
 add_compile_options("-ffile-prefix-map=${PS5_STACK_DIR}/=")
 # The title's name, from its identity: klog's prefix and the menu's heading
 file(READ ${CMAKE_CURRENT_SOURCE_DIR}/sce_sys/param.json param_json)
+# The version the log names (and a new one configures and links again)
+string(JSON PS5_CONTENT_VERSION GET "${param_json}" contentVersion)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS sce_sys/param.json version.txt build-number.txt)
 string(JSON PS5_TITLE_NAME GET "${param_json}" localizedParameters en-US titleName)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS sce_sys/param.json)
 set(PS5_VULKAN_DIR "${ROOT}/../PS5_Vulkan" CACHE PATH "the PS5_Vulkan checkout (RADV archive, link recipe, packaging)")
@@ -90,6 +93,7 @@ add_library(samples OBJECT
 	src/example_ps5.cpp
 	${platform_source})
 target_compile_definitions(samples PRIVATE
+	PS5_CONTENT_VERSION="${PS5_CONTENT_VERSION}"
 	VK_EXAMPLE_PS5
 	"PS5_TITLE_NAME=\"${PS5_TITLE_NAME}\""
 	${surface_platform}

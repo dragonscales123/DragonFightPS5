@@ -683,6 +683,7 @@ public:
 			vk12.pNext = &baseDynamicRenderingFeatures;
 			deviceCreatepNextChain = &rqFeat;
 		}
+		say("[DragonFight] PS5 version: %s", PS5_CONTENT_VERSION);
 		say("[DragonFight] ray queries: %s", rtSupported ? "yes" : "no (plain sea)");
 	}
 	void getEnabledExtensions() override
