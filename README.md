@@ -13,6 +13,11 @@ Title ID `PPSA99219`, rendered at 4K and 60 fps on the console.
   flap, parachute, pump, tumble, cheer), blended per dragon.
 - **Rivals**: Thornback dragons that power up when they land safely: pink, then
   teal, then gold, each faster and worth more.
+- **Twelve stages**: each with its own platforms; after the last, the spinner stages come
+  round again, faster. Spinning bouncers (from wave 3) throw off anyone who touches them.
+- **Hazards**: a shark-fish that leaps at anything low over the water, storm clouds that
+  light up and crackle before they let a spark go, and arrows for anyone who hides at the
+  top of the screen. Nothing hurts you between "Wave clear" and the next wave.
 - **The world**: a painted medieval coast behind the sea, stone towers for the side
   ledges, a castle island, and eight floating-island designs picked per time of day.
 - **The sea**: Gerstner swell, fine ripples, Fresnel, foam, sun glints, and
@@ -39,11 +44,12 @@ Player 2 uses a second controller signed in as a second PS5 user.
 
 Everything that is code or notes is here: the game (`examples/dragonfight/`), its
 shaders (`shaders/glsl/dragonfight/`), the PS5 layer and build tools (`ps5/`), the
-Blender tools that rig, animate and prepare the models (`tools/blender/`), the earlier
+Blender tools that rig, animate and prepare the models (`tools/blender/`), the image
+scripts (`tools/ps5sd/`), the earlier
 browser version (`web/`), and the development notes ([`docs/NOTES.md`](docs/NOTES.md)).
 
 **The art is not**: the Pip and Thornback models and textures, their animation clips,
-the scenery models and the painted backdrop are the owner's own assets, all rights
+the scenery, shark, cloud and spinner models, the home-screen pictures and the painted backdrop are the owner's own assets, all rights
 reserved, and are kept off GitHub. A build needs them in `ps5/assets/dragonfight/`;
 [`ps5/assets/dragonfight/README.md`](ps5/assets/dragonfight/README.md) lists every file
 and where each comes from. Without them the build stops at the asset step.

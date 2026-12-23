@@ -3,6 +3,7 @@ dist/
 klog/
 .deps/
 imgui.ini
+__pycache__/
 
 # DragonFight's own art: the owner's, all rights reserved, kept off GitHub
 ps5/assets/dragonfight/*

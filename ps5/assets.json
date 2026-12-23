@@ -25,6 +25,18 @@
       }
     },
     {
+      "path": "fonts",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/font",
+      "used_by": [
+        "*"
+      ],
+      "title": "Lilita One",
+      "author": "Juan Montoreano (Google Fonts)",
+      "licence": "OFL-1.1",
+      "url": "https://fonts.google.com/specimen/Lilita+One"
+    },
+    {
       "path": "models/dragonfight/pip",
       "from": "file",
       "source": "ps5/assets/dragonfight/pip",
@@ -177,6 +189,42 @@
       ],
       "title": "Snowbound island (DragonFight)",
       "author": "The DragonFight project owner (made with local AI image and image-to-3D models)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/hazards/shark",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/hazards/shark",
+      "used_by": [
+        "*"
+      ],
+      "title": "Shark-fish (DragonFight)",
+      "author": "The DragonFight project owner (made with Meshy)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/hazards/cloud",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/hazards/cloud",
+      "used_by": [
+        "*"
+      ],
+      "title": "Storm cloud (DragonFight)",
+      "author": "The DragonFight project owner (made with Meshy)",
+      "licence": "Owner's own asset, all rights reserved",
+      "url": "(not published)"
+    },
+    {
+      "path": "models/dragonfight/hazards/spinner",
+      "from": "file",
+      "source": "ps5/assets/dragonfight/hazards/spinner",
+      "used_by": [
+        "*"
+      ],
+      "title": "Spinning bouncer (DragonFight)",
+      "author": "The DragonFight project owner (made with Meshy)",
       "licence": "Owner's own asset, all rights reserved",
       "url": "(not published)"
     }

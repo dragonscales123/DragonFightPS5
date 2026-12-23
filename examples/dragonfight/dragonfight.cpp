@@ -33,6 +33,26 @@ void stbi_image_free(void *retval_from_stbi_load);
 // The foundation's one pad state (ps5/src/example_ps5.cpp), reached past this sample's namespace
 struct pad &ps5_pad() __asm__("_Z7ps5_padv");
 
+/* The game's own typefaces, baked at the sizes they are drawn at on a 4K screen. The overlay's
+ * one 16 px font, stretched, was what made the text soft. fontBig is Lilita One, for headings. */
+static ImFont *fontBig = nullptr, *fontMid = nullptr, *fontSmall = nullptr;
+static void loadFonts(const std::string &dir)
+{
+	ImFontAtlas *atlas = ImGui::GetIO().Fonts;
+	auto exists = [](const std::string &f) { FILE *h = fopen(f.c_str(), "rb"); if (h) fclose(h); return h != nullptr; };
+	const std::string body = dir + "Roboto-Medium.ttf", big = dir + "fonts/LilitaOne-Regular.ttf";
+	fontBig = fontMid = fontSmall = nullptr;
+	if (!exists(body)) return;
+	atlas->TexDesiredWidth = 4096;
+	atlas->AddFontFromFileTTF(body.c_str(), 40.f);   // the first one is the overlay's default
+	ImFontConfig c;
+	c.OversampleH = c.OversampleV = 1;               // big enough already
+	c.PixelSnapH = true;
+	fontMid = atlas->AddFontFromFileTTF(body.c_str(), 104.f, &c);
+	fontSmall = atlas->AddFontFromFileTTF(body.c_str(), 72.f, &c);
+	if (exists(big)) fontBig = atlas->AddFontFromFileTTF(big.c_str(), 280.f, &c);
+}
+
 namespace df {
 
 constexpr float DS = 1.3f;   // dragon size on screen
@@ -51,13 +71,44 @@ glm::vec3 lin(uint32_t hex)
 }
 
 struct Rect { float x, y, w, h; int ledge; };
-struct Layout { std::vector<Rect> plats; std::vector<glm::vec2> clouds; };
+/* A spinner: two balls on a bar, turning about a hub. Dragons and lightning bounce off it.
+ * It can glide by (ax, ay) either side of its centre, once every per seconds. */
+struct SpinDef { float x, y; int dir = 1; float ax = 0, ay = 0, per = 0; };
+struct Layout { std::vector<Rect> plats; std::vector<glm::vec2> clouds; std::vector<SpinDef> spins; const char *note = ""; };
+constexpr float SPIN_ARM = 34, SPIN_BALL = 14, SPIN_BAR = 5, SPIN_HUB = 10;   // px
 const std::vector<Rect> LEDGES = { { -20, 430, 200, 80, -1 }, { 780, 430, 200, 80, 1 } };
+/* The stages, in order. A spinner's sweep (SPIN_ARM + SPIN_BALL) keeps 30 px from every platform,
+ * and is never over an island, so its top can always be walked (checkStages in the PC build). */
 const std::vector<Layout> LAYOUTS = {
 	{ { { 380, 300, 200, 22, 0 }, { 150, 185, 140, 22, 0 }, { 670, 185, 140, 22, 0 } }, { { 480, 92 } } },
 	{ { { 110, 322, 120, 22, 0 }, { 420, 235, 120, 22, 0 }, { 730, 322, 120, 22, 0 }, { 250, 122, 100, 20, 0 }, { 610, 122, 100, 20, 0 } }, { { 150, 66 }, { 810, 66 } } },
-	{ { { 240, 270, 110, 22, 0 }, { 610, 270, 110, 22, 0 }, { 425, 160, 110, 22, 0 }, { 425, 378, 110, 22, 0 } }, { { 480, 62 }, { 96, 200 } } },
+	// 3: the first spinner
+	{ { { 240, 270, 110, 22, 0 }, { 610, 270, 110, 22, 0 }, { 425, 160, 110, 22, 0 } }, { { 480, 62 }, { 96, 200 } },
+		{ { 480, 300 } }, "Watch the spinner!" },
+	{ { { 420, 330, 120, 22, 0 }, { 150, 200, 130, 22, 0 }, { 680, 200, 130, 22, 0 } }, { { 250, 80 }, { 710, 80 } },
+		{ { 350, 265, -1 } } },
+	{ { { 110, 322, 120, 22, 0 }, { 420, 235, 120, 22, 0 }, { 730, 322, 120, 22, 0 }, { 250, 122, 100, 20, 0 }, { 610, 122, 100, 20, 0 } }, { { 150, 66 }, { 810, 66 } },
+		{ { 325, 265 }, { 635, 265, -1 } }, "Two spinners" },
+	{ { { 200, 360, 110, 22, 0 }, { 650, 360, 110, 22, 0 }, { 425, 270, 110, 22, 0 }, { 60, 215, 110, 22, 0 }, { 790, 215, 110, 22, 0 } }, { { 250, 70 }, { 710, 70 } },
+		{ { 368, 180 }, { 592, 180, -1 }, { 480, 385 } } },
+	// 7: the first gliding spinner
+	{ { { 130, 300, 120, 22, 0 }, { 710, 300, 120, 22, 0 }, { 400, 150, 160, 22, 0 } }, { { 200, 70 }, { 760, 70 } },
+		{ { 480, 285, 1, 140, 0, 7 }, { 321, 140, -1 }, { 639, 140 } }, "Now they move!" },
+	{ { { 110, 250, 90, 22, 0 }, { 435, 300, 90, 22, 0 }, { 760, 250, 90, 22, 0 }, { 435, 130, 90, 22, 0 } }, { { 200, 70 }, { 760, 70 } },
+		{ { 300, 180 }, { 660, 180, -1 }, { 480, 405 }, { 300, 370, -1 }, { 660, 370 } }, "Spinner maze" },
+	{ { { 60, 200, 110, 22, 0 }, { 790, 200, 110, 22, 0 }, { 210, 310, 85, 22, 0 }, { 665, 310, 85, 22, 0 }, { 430, 200, 100, 22, 0 } }, { { 180, 70 }, { 480, 70 }, { 780, 70 } },
+		{ { 480, 370, 1, 0, 40, 5 }, { 365, 267, -1 }, { 595, 267 } } },
+	{ { { 425, 250, 110, 22, 0 }, { 90, 290, 100, 22, 0 }, { 770, 290, 100, 22, 0 }, { 300, 170, 90, 22, 0 }, { 570, 170, 90, 22, 0 } }, { { 110, 80 }, { 480, 70 }, { 850, 80 } },
+		{ { 480, 370, 1, 210, 0, 8 }, { 245, 110 }, { 715, 110, -1 } } },
+	{ { { 185, 240, 110, 22, 0 }, { 665, 240, 110, 22, 0 }, { 425, 200, 110, 22, 0 } }, { { 150, 70 }, { 480, 62 }, { 810, 70 } },
+		{ { 480, 352, 1, 0, 48, 5 }, { 350, 370, -1 }, { 610, 370 }, { 360, 150 }, { 600, 150, -1 } } },
+	{ { { 440, 250, 80, 22, 0 }, { 130, 180, 80, 22, 0 }, { 750, 180, 80, 22, 0 }, { 235, 370, 80, 22, 0 }, { 645, 370, 80, 22, 0 } }, { { 250, 64 }, { 480, 60 }, { 710, 64 } },
+		{ { 480, 395, 1, 0, 25, 4 }, { 377, 180, -1 }, { 583, 180 }, { 377, 320 }, { 583, 320, -1 } }, "The gauntlet" },
 };
+/* Past the last stage, the spinner stages (5 on) come round again, faster each time */
+constexpr int LOOP_FROM = 4;
+inline int stageOf(int wave) { const int n = (int)LAYOUTS.size(), w = std::max(0, wave - 1); return w < n ? w : LOOP_FROM + (w - n) % (n - LOOP_FROM); }
+inline int loopOf(int wave) { const int n = (int)LAYOUTS.size(), w = std::max(0, wave - 1); return w < n ? 0 : 1 + (w - n) / (n - LOOP_FROM); }
 struct Palette { uint32_t top, bot, fog, sun, m1, m2, w1, cl, rock, rock2, grass; float li, hi, sx, sy; };
 const Palette PAL[4] = {
 	{ 0x3fa8ff, 0xcdeeff, 0xbfe4fb, 0xfff3c4, 0x9fcbe6, 0x6fa9cf, 0x2a92d6, 0xffffff, 0xb08463, 0x8a6248, 0x5fd06e, 1.9f, .55f, -.55f, .55f },
@@ -87,11 +138,16 @@ struct Ent {
 	int pid = 0;          // player 0 or 1 (players only)
 	int tierFrom = 0;     // a rival's colour before it powered up (blends to tier while it pumps)
 	// animation clips (Blender, work/anim_clips.py): current, previous (fading out), flap layer
+	float topT = 0, dive = 0;   // rivals: time spent at the top of the screen; time left of a dive away from it
+	float bonk = 0;       // counts down after bouncing off a spinner (one sound a bounce)
 	int clip = -1, pclip = -1;
 	float ct = 0, pct = 0, fade = 1, flapT = 9, lastFlapA = 0;
 };
 struct Particle { glm::vec3 p, v; float l, m, s, r, vr, g; glm::vec3 c; int kind; };
 struct Spark { float x, y, vx, vy, l, t; };
+struct Spinner { SpinDef d; glm::vec2 p{ 0 }, v{ 0 }; float a = 0, w = 0, base = 0, t = 0, hit = 0; };
+/* An arrow across the top of the screen: warn counts down first, at the edge it will come from */
+struct Arrow { float x, y, vx, warn; bool dead = false; };
 struct Bubble { float x, y, t; bool dead = false; };
 struct Text { float x, y, t; std::string s; uint32_t col; };
 
@@ -154,6 +210,9 @@ struct Synth {
 	void pop() { noise(.12f, .9f, 3500); tone(900, 315, .12f, 0, .25f); }
 	void bump() { tone(180, 108, .08f, 1, .4f); }
 	void kick() { tone(320, 640, .1f, 0, .25f); tone(640, 960, .12f, 0, .2f, .06f); }
+	void bow() { tone(300, 90, .12f, 2, .3f); noise(.2f, .5f, 4500, .03f); }
+	void warn() { tone(880, 880, .08f, 0, .2f); tone(880, 880, .08f, 0, .2f, .16f); }
+	void boing() { tone(190, 520, .16f, 1, .45f); tone(760, 1140, .07f, 1, .15f); }
 	void splash() { noise(.45f, .8f, 800); }
 	void coin() { tone(988, 988, .07f, 0, .2f); tone(1319, 1319, .16f, 0, .2f, .07f); }
 	void die() { tone(700, 140, .8f, 1, .5f); }
@@ -447,14 +506,14 @@ public:
 	std::vector<PV> pv;
 	std::vector<uint32_t> pi;
 	vks::Buffer vbuf, ibuf;
-	Shape sSphere, sBox, sCone, sCyl, sGrid, sDome, sCone4;
+	Shape sSphere, sBox, sCone, sCyl, sGrid, sDome, sCone4, sTorus;
 
 	struct SceneUBO {
 		glm::mat4 proj, view;
 		glm::vec4 lightDir, camPos, skyTop, skyBot, ground, sunCol, fogCol, misc, sunScreen;
 	} sceneData;
 	struct InstUBO { glm::mat4 model; glm::mat4 joints[24]; glm::vec4 tint; };
-	static constexpr uint32_t MAX_INST = 48;
+	static constexpr uint32_t MAX_INST = 64;
 	VkDeviceSize instStride = 0;
 	std::array<vks::Buffer, maxConcurrentFrames> sceneBuf, instBuf;
 	std::array<VkDescriptorSet, maxConcurrentFrames> sceneSet{}, instSet{};
@@ -469,6 +528,8 @@ public:
 	VkPipeline pBack = VK_NULL_HANDLE;
 	// medieval scenery from image-to-3D (Background/*.glb, cut down in Blender)
 	vkglTF::Model envTower, envPlat, envCastle;
+	vkglTF::Model actShark, actCloud, actSpinner;   // the hazards: made in Meshy, cut down by tools/blender/prep_models.py
+	bool hasAct = false;
 	/* The floating islands: 0 is the first meadow (envPlat), 1-7 the later ones. Sizes are
 	 * their footprints after Blender (work/env_export): walk line at y 0, centred. zoff moves
 	 * the walking lane off-centre (model units, + is toward the front) to clear props. */
@@ -534,6 +595,11 @@ public:
 	std::vector<Rect> PL;
 	struct Cloud { glm::vec2 p; float warn; };
 	std::vector<Cloud> clouds;
+	std::vector<Spinner> spins;
+	std::vector<Arrow> arrows;
+	float campT = 0, arrowCd = 0;   // how long a player has stayed at the top; rest between volleys
+	int arrowHits = 0, arrowShots = 0;
+	int bounces = 0;
 	std::vector<Ent> E;
 	/* Up to two players: Pl[0] is the first controller's Pip, Pl[1] the second's (blue) */
 	Ent Pl[2];
@@ -566,6 +632,7 @@ public:
 		ps5.ownOverlay = true;
 #endif
 		ui.visible = true;
+		loadFonts(getAssetPath());   // before the overlay bakes its font texture
 		for (int i = 0; i < 8; i++) bgClouds.push_back({ rnd(-34, 34), rnd(-.5f, 8), -9 - rnd(0, 22), rnd(.9f, 1.8f) });
 	}
 
@@ -691,6 +758,24 @@ public:
 		end(s);
 		return s;
 	}
+	Shape makeTorus(int seg, int side, float r)   // ring of radius 1 in the xy plane, tube radius r
+	{
+		Shape s = begin();
+		const uint32_t base = (uint32_t)pv.size();
+		for (int k = 0; k <= seg; k++)
+			for (int j = 0; j <= side; j++) {
+				const float a = glm::two_pi<float>() * k / seg, b = glm::two_pi<float>() * j / side;
+				const glm::vec3 c(cosf(a), sinf(a), 0), n(c * cosf(b) + glm::vec3(0, 0, sinf(b)));
+				pv.push_back({ c + n * r, n });
+			}
+		for (int k = 0; k < seg; k++)
+			for (int j = 0; j < side; j++) {
+				const uint32_t a = base + k * (side + 1) + j, b = a + side + 1;
+				pi.insert(pi.end(), { a, b, a + 1, a + 1, b, b + 1 });
+			}
+		end(s);
+		return s;
+	}
 	Shape makeGrid(int n, float size)
 	{
 		Shape s = begin();
@@ -714,6 +799,7 @@ public:
 		sCone = makeCone(7);
 		sCone4 = makeCone(5);
 		sCyl = makeCyl(10);
+		sTorus = makeTorus(28, 12, .3f);
 		sGrid = makeGrid(160, 1.0f);
 		const VkBufferUsageFlags rtUse = rtSupported ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
 		VK_CHECK_RESULT(vulkanDevice->createBuffer(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | rtUse, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &vbuf, pv.size() * sizeof(PV), pv.data()));
@@ -760,6 +846,14 @@ public:
 				}
 				say("[DragonFight] islands: %d variants", 1 + extra);
 			}
+			const std::string a = getAssetPath() + "models/dragonfight/hazards/";
+			if (exists(a + "shark/shark.gltf") && exists(a + "cloud/cloud.gltf") && exists(a + "spinner/spinner.gltf")) {
+				actShark.loadFromFile(a + "shark/shark.gltf", vulkanDevice, queue, vkglTF::FileLoadingFlags::None);
+				actCloud.loadFromFile(a + "cloud/cloud.gltf", vulkanDevice, queue, vkglTF::FileLoadingFlags::None);
+				actSpinner.loadFromFile(a + "spinner/spinner.gltf", vulkanDevice, queue, vkglTF::FileLoadingFlags::None);
+				hasAct = true;
+			}
+			say("[DragonFight] hazard models: %s", hasAct ? "ok" : "missing (simple shapes)");
 			say("[DragonFight] scenery models: %s", hasEnv ? "ok" : "missing (boxes)");
 		}
 		say("[DragonFight] animation clips: pip %zu (%s), thornback %zu (%s)", pip.clips.size(), pa ? "ok" : "missing", thorn.clips.size(), ta ? "ok" : "missing");
@@ -1195,9 +1289,75 @@ public:
 		audioOn = audio_start(&Synth::fill, &sfx);
 		pad_light_bar(120, 60, 200);
 		setLevel(0);
+#if defined(PS5_HOST_REFERENCE)
+		hostTest();
+#endif
 		prepared = true;
 		say("[DragonFight] ready: %ux%u, swapchain format %d", width, height, (int)swapChain.colorFormat);
 	}
+
+#if defined(PS5_HOST_REFERENCE)
+	/* On the PC only: check the stage table, play every stage without drawing, and
+	 * leave the stage named by DF_STAGE on screen for the picture. */
+	void checkStages()
+	{
+		for (size_t i = 0; i < LAYOUTS.size(); i++) {
+			std::vector<Rect> all = LEDGES;
+			all.insert(all.end(), LAYOUTS[i].plats.begin(), LAYOUTS[i].plats.end());
+			for (auto &d : LAYOUTS[i].spins)
+				for (float k = -1; k <= 1.001f; k += .05f) {
+					const float x = d.x + d.ax * k, y = d.y + d.ay * k, S = SPIN_ARM + SPIN_BALL;
+					for (auto &q : all) {
+						const float dx = std::max({ q.x - x, 0.f, x - q.x - q.w }), dy = std::max({ q.y - y, 0.f, y - q.y - q.h });
+						const bool over = dx < S && y < q.y && (!q.ledge || q.y - y - S < 150);
+						if (over || sqrtf(dx * dx + dy * dy) - S < 30) { say("[DragonFight] STAGE %zu: spinner %.0f,%.0f too near platform %.0f,%.0f", i + 1, x, y, q.x, q.y); break; }
+					}
+					for (float px : { 80.f, W - 80.f }) if (fabsf(x - px) < S + 20 && y + S > 335) say("[DragonFight] STAGE %zu: spinner over a starting ledge", i + 1);
+				}
+		}
+	}
+	void hostTest()
+	{
+		checkStages();
+		if (getenv("DF_SOAK")) for (int w = 1; w <= 24; w++) {
+			int scrum = 0, camping = 0, stuck = 0, bad = 0, cleared = 0, deaths = 0, b0 = 0, still = 0;
+			for (int run = 0; run < 6; run++) {
+				startGame(SOLO); wave = w - 1; startWave(); if (!run) b0 = bounces; livesP[0] = 1000;
+				const int l0 = livesP[0];
+				float px = 0, py = 0;
+				for (int f = 0; f < 60 * 120 && mode == PLAY; f++) {
+					// a simple player: get above the nearest rival, then drop on it
+					Ent *t = nullptr; float bd = 1e9f;
+					for (auto &e : E) if (e.st != GONE && e.st != FALL) { float d = fabsf(wdx(e.x - Pl[0].x)) + fabsf(e.y - Pl[0].y); if (d < bd) { bd = d; t = &e; } }
+					const float ty = !t ? 200.f : t->st == FLY ? std::min(t->y - 75, 380.f) : std::min(t->y - 5, 415.f);
+					steer[0] = t ? clampf(wdx(t->x - Pl[0].x) / 40, -1, 1) : 0;
+					const bool camp = getenv("DF_CAMP") != nullptr;   // hugs the top, and only drops on what is right below
+					if (camp && t && !(fabsf(wdx(t->x - Pl[0].x)) < 30 && t->y > Pl[0].y + 30)) flapEdge[0] = f % 12 == 0 && Pl[0].y > 85;
+					else flapEdge[0] = f % 12 == 0 && (Pl[0].y > ty || Pl[0].y > 440);
+					if (Pl[0].st == FLY && Pl[0].y < 130) { camping++; for (auto &e : E) if (e.st == FLY && e.y < 130 && fabsf(wdx(e.x - Pl[0].x)) < 90) { scrum++; break; } }
+					update(1 / 60.f);
+					for (Ent *e = &Pl[0]; e; e = nullptr) if (!std::isfinite(e->x + e->y + e->vx + e->vy)) bad++;
+					for (auto &e : E) if (!std::isfinite(e.x + e.y + e.vx + e.vy) || (e.st != GONE && e.st != FALL && e.y > H + 60)) bad++;
+					if (f % 300 == 0) { if (Pl[0].st == FLY && fabsf(wdx(Pl[0].x - px)) < 1 && fabsf(Pl[0].y - py) < 1) still++; px = Pl[0].x; py = Pl[0].y; }
+				}
+				if (mode == CLEAR) {
+					cleared++;
+					const bool up = Pl[0].st == FLY;
+					const int bal = Pl[0].bal;
+					for (int f = 0; f < 150; f++) { steer[0] = 1; update(1 / 60.f); }   // drop into the sea and drift
+					if (up && (Pl[0].st != FLY || Pl[0].bal != bal)) say("[DragonFight] STAGE %d: hurt after the wave was cleared", stageOf(w) + 1);
+				} else stuck++;
+				deaths += l0 - livesP[0];
+			}
+			say("[DragonFight] soak wave %d: stage %d loop %d rivals %zu spinners %zu, cleared %d/6 in 2 min, deaths %d, bounces %d, still %d, bad %d, at top %d s, scrum %d s, arrows %d hit %d",
+				w, stageOf(w) + 1, loopOf(w), E.size(), spins.size(), cleared, deaths, bounces - b0, still, bad, camping / 60, scrum / 60, arrowShots, arrowHits);
+			arrowShots = arrowHits = 0;
+			(void)stuck;
+		}
+		if (const char *st = getenv("DF_STAGE")) { startGame(SOLO); wave = atoi(st) - 1; startWave(); steer[0] = 0; arrows = { { -30, 40, 420, 1.1f }, { W + 30, 70, -420, 2.25f } }; }   // arrows for the picture
+		else { mode = TITLE; E.clear(); hasP[0] = hasP[1] = false; setLevel(0); pal = 0; }
+	}
+#endif
 
 	/* ---------------- persistence ---------------- */
 	std::string bestPath() { return vks::tools::resourcePath.empty() ? std::string("dragonfight_best.txt") : vks::tools::resourcePath + "/dragonfight_best.txt"; }
@@ -1211,13 +1371,21 @@ public:
 	}
 
 	/* ---------------- game logic (the browser version's rules) ---------------- */
-	void setLevel(int idx)
+	void setLevel(int idx, int loop = 0)
 	{
-		const Layout &L = LAYOUTS[idx % 3];
+		const Layout &L = LAYOUTS[idx % LAYOUTS.size()];
 		PL = LEDGES;
 		PL.insert(PL.end(), L.plats.begin(), L.plats.end());
 		clouds.clear();
 		for (auto &c : L.clouds) clouds.push_back({ c, 0 });
+		spins.clear();
+		for (auto &d : L.spins) {
+			Spinner s;
+			s.d = d; s.p = { d.x, d.y };
+			s.a = .8f + 1.1f * spins.size();
+			s.base = s.w = d.dir * (1.5f + .12f * idx) * std::min(1.8f, 1 + .25f * loop);
+			spins.push_back(s);
+		}
 	}
 	Ent mk(float x, float y, bool player)
 	{
@@ -1252,6 +1420,70 @@ public:
 			}
 		if (e.x < 0) e.x += W; else if (e.x >= W) e.x -= W;
 	}
+	/* ---- spinners ---- */
+	void upSpinners(float dt)
+	{
+		for (auto &s : spins) {
+			s.t += dt;
+			if (s.d.per > 0) {
+				const float k = glm::two_pi<float>() / s.d.per * std::min(1.5f, 1 + .15f * loopOf(wave));
+				s.p = glm::vec2(s.d.x, s.d.y) + glm::vec2(s.d.ax, s.d.ay) * sinf(s.t * k);
+				s.v = glm::vec2(s.d.ax, s.d.ay) * (cosf(s.t * k) * k);
+			}
+			s.w += (s.base - s.w) * std::min(1.f, dt * 1.3f);   // a hit speeds it up; it settles again
+			s.a = fmodf(s.a + s.w * dt, glm::two_pi<float>());
+			s.hit = std::max(0.f, s.hit - dt * 4);
+		}
+	}
+	/* Does a circle touch the spinner? n: the way out, pen: how deep, surf: the speed of the part touched */
+	static bool touchSpinner(const Spinner &s, glm::vec2 c, float r, glm::vec2 &n, float &pen, glm::vec2 &surf)
+	{
+		const glm::vec2 d(wdx(c.x - s.p.x), c.y - s.p.y), dir(cosf(s.a), sinf(s.a));
+		if (glm::dot(d, d) > (SPIN_ARM + SPIN_BALL + r) * (SPIN_ARM + SPIN_BALL + r)) return false;
+		pen = 0;
+		auto part = [&](glm::vec2 q, float pr) {
+			const glm::vec2 o = d - q;
+			const float l = glm::length(o), k = pr + r - l;
+			if (k <= pen) return;
+			pen = k; n = l > 1e-3f ? o / l : glm::vec2(0, -1);
+			const glm::vec2 at = q + n * pr;
+			surf = s.v + s.w * glm::vec2(-at.y, at.x);
+		};
+		part(dir * SPIN_ARM, SPIN_BALL);
+		part(-dir * SPIN_ARM, SPIN_BALL);
+		part(dir * clampf(glm::dot(d, dir), -SPIN_ARM, SPIN_ARM), SPIN_BAR);
+		part({ 0, 0 }, SPIN_HUB);
+		return pen > 0;
+	}
+	/* Dragons bounce off by the body or the balloons; nothing pops, but it can throw them anywhere */
+	void bounceOff(Ent &e, float dt)
+	{
+		if (e.bonk > 0) e.bonk -= dt;
+		if (e.st != FLY) return;   // one under a parachute drifts past, or it would bounce on top for ages
+		for (auto &s : spins)
+			for (int part = 0; part < 2; part++) {
+				const float r = part == 0 ? 14.f : e.bal > 1 ? 19.f : 13.f;
+				glm::vec2 n, surf;
+				float pen;
+				if (!touchSpinner(s, { e.x, e.y - (part ? 62.f : 2.f) }, r, n, pen, surf)) continue;
+				glm::vec2 v(e.vx, e.vy);
+				const float in = glm::dot(v - surf, n);
+				if (in < 0) v -= n * (1.7f * in);
+				const float out = glm::dot(v, n);
+				if (out < 165) v += n * (165 - out);
+				e.x += n.x * pen; e.y += n.y * pen;
+				e.vx = clampf(v.x, -260, 260); e.vy = clampf(v.y, -280, 240);
+				if (e.x < 0) e.x += W; else if (e.x >= W) e.x -= W;
+				if (e.bonk <= 0) {
+					bounces++;
+					s.hit = 1; s.w = clampf(s.w * 2.2f, -7, 7);
+					sfx.boing();
+					dust(e.x - n.x * r, e.y - (part ? 62.f : 2.f) - n.y * r, 4);
+					if (e.player) { pad_player_vibrate(e.pid, .5f, .3f); rumbleP[e.pid] = std::max(rumbleP[e.pid], .12f); }
+				}
+				e.bonk = .15f;
+			}
+	}
 	void addText(float x, float y, const std::string &s, uint32_t col = 0xffffff) { texts.push_back({ x, y, 0, s, col }); }
 	void add(int n, float x, float y, uint32_t col = 0xffffff, int pid = 0) { scoreP[pid & 1] += n; addText(x, y, "+" + std::to_string(n), col); }
 	void burst(float x, float y, glm::vec3 c, int n)
@@ -1276,12 +1508,13 @@ public:
 	void startWave()
 	{
 		wave++;
-		setLevel(wave - 1);
-		E.clear(); sparks.clear(); bubbles.clear();
+		const int stage = stageOf(wave);
+		setLevel(stage, loopOf(wave));
+		E.clear(); sparks.clear(); bubbles.clear(); arrows.clear(); campT = arrowCd = 0;
 		fish = {};
 		pal = (wave - 1) % 4;
-		static const int counts[7] = { 3, 3, 4, 4, 5, 5, 6 };
-		int n = counts[std::min(6, wave - 1)];
+		static const int counts[12] = { 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8 };
+		int n = counts[std::min(11, wave - 1)];
 		std::vector<Rect> isl;
 		for (auto &q : PL) if (!q.ledge) isl.push_back(q);
 		int per = (n + (int)isl.size() - 1) / (int)isl.size();
@@ -1291,14 +1524,16 @@ public:
 			int slot = i / (int)isl.size();
 			Ent e = mk(q.x + q.w * (slot + 1) / (per + 1), q.y - 12, false);
 			e.st = PUMP; e.bal = 0; e.timer = e.pmax = 1.6f + i * .35f; e.face = rnd(0, 1) < .5f ? -1 : 1;
-			e.tier = wave >= 6 ? (i % 2 ? 2 : 1) : wave >= 3 ? (i % 3 == 0 ? 1 : 0) : 0;
+			// pink, then teal, then gold rivals, a few more of the next colour every other wave
+			e.tier = wave >= 11 ? (i % 4 ? 2 : 1) : wave >= 9 ? (i % 2 ? 2 : 1) : wave >= 7 ? (i % 3 == 0 ? 2 : 1)
+				: wave >= 5 ? (i % 2 ? 0 : 1) : wave >= 3 ? (i % 3 == 0 ? 1 : 0) : 0;
 			e.tierFrom = e.tier;
 			E.push_back(e);
 		}
 		for (int i = 0; i < nPl; i++) if (livesP[i] >= 0 && (!hasP[i] || Pl[i].st == FLY)) spawnPlayer(i);
 		sparkT = wave < 2 ? 22 : rnd(8, 14);
 		mode = PLAY;
-		showBanner("Wave " + std::to_string(wave), "");
+		showBanner("Wave " + std::to_string(wave), wave <= (int)LAYOUTS.size() ? LAYOUTS[stage].note : "Faster!");
 		sfx.waveStart();
 	}
 	void startGame(GameType t)
@@ -1323,14 +1558,18 @@ public:
 		const int top = std::max(scoreP[0], scoreP[1]);
 		if (top > best) { best = top; saveBest(); }
 	}
+	/* From "Wave clear" to the next wave nothing can hurt a player */
+	bool safe() const { return mode == CLEAR; }
 	void killPlayer(int i)
 	{
+		if (safe()) return;
 		Ent &p = Pl[i];
 		sfx.die(); pad_player_vibrate(i, 1, 1); rumbleP[i] = .5f;
 		p.st = DEAD; p.vy = -220; p.vx = 0; p.rot = 0; p.bal = 0; shake = 12;
 	}
 	void hurtPlayer(int i)
 	{
+		if (safe()) return;
 		Ent &p = Pl[i];
 		p.bal--; sfx.pop(); pad_player_vibrate(i, .8f, .5f); rumbleP[i] = .25f;
 		burst(p.x, p.y - 60, lin(balloonCol(i)), 16); p.inv = .8f; shake = 8;
@@ -1368,11 +1607,84 @@ public:
 		bool wasG = p.g;
 		physics(p, dt);
 		if (p.g && !wasG && p.vy >= 0) dust(p.x, p.y + 12, 5);
+		if (safe() && p.y + 12 > WATER - 6) { p.y = WATER - 18; p.vy = -230; splash(p.x); }   // the sea throws it back
 		if (p.y + 12 > WATER + 6) { splash(p.x, true); p.st = GONE; p.timer = 1.2f; }
 		p.flapA = std::max(0.f, p.flapA - dt * 4);
 		p.sq += (1 - p.sq) * std::min(1.f, dt * 10);
 	}
 
+	/* Where a flying rival wants to be (tx, ty). Pink ones mostly wander. Teal and gold ones
+	 * lead the player, strike from above, slip out from under it, and wait lower down for one
+	 * that hugs the top, where nobody can get above anybody. */
+	void think(Ent &e, float dt)
+	{
+		const Tier &T = TIER[e.tier];
+		// nobody stays at the top: after a while, dive away and come back from below
+		e.topT = e.y < 125 ? e.topT + dt : std::max(0.f, e.topT - dt * 2);
+		if (e.dive <= 0 && e.topT > 1.8f - .3f * e.tier) {
+			e.dive = rnd(1.4f, 2.4f); e.topT = 0;
+			e.tx = e.x + (rnd(0, 1) < .5f ? -1.f : 1.f) * rnd(150, 280); e.ty = rnd(230, 360);
+		}
+		// an arrow is coming at this height: the tougher ones duck
+		if (e.tier > 0)
+			for (auto &a : arrows)
+				if (e.dive <= 0 && fabsf(e.y - 62 - a.y) < 34 && (a.warn > 0 ? a.warn < .3f * e.tier : (e.x - a.x) * a.vx > 0)) { e.dive = 1.f; e.ty = a.y + 62 + 90; }
+		if (e.dive > 0) { e.dive -= dt; if (e.dive <= 0) e.dec = 0; return; }
+		e.dec -= dt;
+		if (e.dec > 0) return;
+		e.dec = rnd(.5f, 1.3f) * (1 - .25f * e.tier);
+		const int k = (int)(&e - E.data());
+		const float side = k % 2 ? 1.f : -1.f;
+		Ent *tg = nullptr;
+		float bd = 1e9f;
+		for (int i = 0; i < 2; i++)
+			if (flying(i)) { float d = fabsf(wdx(Pl[i].x - e.x)) + fabsf(Pl[i].y - e.y); if (d < bd) { bd = d; tg = &Pl[i]; } }
+		if (!tg || rnd(0, 1) >= T.ag) { e.tx = rnd(0, W); e.ty = rnd(110, 380); }
+		else {
+			const float dx = wdx(tg->x - e.x), lead = tg->x + tg->vx * .22f * e.tier;
+			const bool above = e.y < tg->y - 25;
+			if (above) { e.tx = lead + rnd(-15, 15); e.ty = tg->y - 58; }                                        // strike
+			else if (tg->y < 150) { e.tx = tg->x + side * rnd(150, 260); e.ty = rnd(210, 330); }                  // it hugs the top: wait lower, off to a side
+			else if (e.tier > 0 && fabsf(dx) < 110) { e.tx = e.x - (dx >= 0 ? 1.f : -1.f) * rnd(140, 240); e.ty = tg->y - rnd(40, 80); }   // under it: slip out, then climb
+			else { e.tx = (k % 3 == 2 ? tg->x + side * 130 : lead) + rnd(-30, 30); e.ty = tg->y - rnd(60, 100); } // climb above it; every third one from the side
+			e.ty = std::max(e.ty, 95.f);
+		}
+		// keep apart from the other rivals
+		for (auto &o : E)
+			if (&o != &e && o.st == FLY && fabsf(wdx(o.x - e.x)) < 55 && fabsf(o.y - e.y) < 60 && &o < &e) { e.tx = e.x + (wdx(o.x - e.x) > 0 ? -120.f : 120.f); break; }
+	}
+	/* Staying at the top of the screen draws arrows: a warning at the edge, then one across the
+	 * height of the balloons. They pop anyone's balloon; dropping lower avoids them. */
+	void upArrows(float dt)
+	{
+		int who = -1;
+		for (int i = 0; i < 2; i++) if (flying(i) && Pl[i].y < 135 && (who < 0 || Pl[i].y < Pl[who].y)) who = i;
+		campT = who >= 0 ? campT + dt : std::max(0.f, campT - dt * 1.5f);
+		if (arrowCd > 0) arrowCd -= dt;
+		if (mode == PLAY && who >= 0 && arrowCd <= 0 && campT > std::max(1.8f, 3.2f - wave * .12f)) {
+			const float sg = rnd(0, 1) < .5f ? -1.f : 1.f, sp = std::min(560.f, 380.f + wave * 15);
+			const int n = wave >= 8 ? 2 : 1;   // later stages shoot from both sides
+			for (int i = 0; i < n; i++) {
+				const float d = i ? -sg : sg;
+				arrows.push_back({ d > 0 ? -30.f : W + 30, clampf(Pl[who].y - 62 + i * 26, 14, 88), d * sp, 1.f + i * .45f });
+			}
+			arrowShots += n;
+			arrowCd = 2.2f;
+			sfx.warn();
+		}
+		for (auto &a : arrows) {
+			if (a.warn > 0) { a.warn -= dt; if (a.warn <= 0) sfx.bow(); continue; }
+			a.x += a.vx * dt;
+			if (a.x < -60 || a.x > W + 60) a.dead = true;
+			for (int i = 0; i < 2 && !a.dead; i++)
+				if (flying(i) && Pl[i].inv <= 0 && fabsf(a.x - Pl[i].x) < 20 && fabsf(a.y - (Pl[i].y - 62)) < 17) { a.dead = true; arrowHits++; hurtPlayer(i); }
+			for (auto &e : E)
+				if (!a.dead && e.st == FLY && fabsf(a.x - e.x) < 18 && fabsf(a.y - (e.y - 62)) < 16) {
+					a.dead = true; sfx.pop(); e.st = CHUTE; e.bal = 0; e.vy = -30; burst(e.x, e.y - 62, lin(TIER[e.tier].col), 18);
+				}
+		}
+		arrows.erase(std::remove_if(arrows.begin(), arrows.end(), [](const Arrow &a) { return a.dead; }), arrows.end());
+	}
 	void upEnemy(Ent &e, float dt)
 	{
 		e.t += dt;
@@ -1381,6 +1693,7 @@ public:
 		e.sq += (1 - e.sq) * std::min(1.f, dt * 10);
 		if (e.st == PUMP) {
 			e.vy += 500 * dt; e.vx *= .8f; physics(e, dt); e.timer -= dt; e.pump = clampf(1 - e.timer / e.pmax, 0, 1);
+			if (e.y > WATER - 4) { splash(e.x); e.st = GONE; bubbles.push_back({ e.x, WATER - 8, 0 }); return; }   // slipped off an edge
 			if (e.timer <= 0) {
 				e.st = FLY; e.bal = 1; e.vy = -170; e.flapA = 1;
 				if (e.tierFrom != e.tier) {   // finished powering up
@@ -1391,16 +1704,7 @@ public:
 				}
 			}
 		} else if (e.st == FLY) {
-			e.dec -= dt;
-			if (e.dec <= 0) {
-				e.dec = rnd(.5f, 1.3f);
-				Ent *tg = nullptr;
-				float bd = 1e9f;
-				for (int i = 0; i < 2; i++)
-					if (flying(i)) { float d = fabsf(wdx(Pl[i].x - e.x)) + fabsf(Pl[i].y - e.y); if (d < bd) { bd = d; tg = &Pl[i]; } }
-				if (tg && rnd(0, 1) < T.ag) { e.tx = tg->x + rnd(-30, 30); e.ty = tg->y - rnd(45, 100); }
-				else { e.tx = rnd(0, W); e.ty = rnd(70, 380); }
-			}
+			think(e, dt);
 			e.cd -= dt;
 			// Never fly into the sea on purpose: look half a second ahead and climb early
 			const float ahead = e.y + e.vy * .5f + 165 * .125f;
@@ -1458,7 +1762,7 @@ public:
 			const float dx = wdx(b.x - a.x), dy = b.y - a.y;
 			auto stomp = [&](int att, int vic, float ddy) {
 				Ent &A = Pl[att], &V = Pl[vic];
-				if (V.inv > 0 || fabsf(dx) >= 23 || fabsf(ddy - 62) >= 26 || A.y >= V.y - 4) return false;
+				if (safe() || V.inv > 0 || fabsf(dx) >= 23 || fabsf(ddy - 62) >= 26 || A.y >= V.y - 4) return false;
 				A.vy = -170;
 				add(1000, V.x, V.y - 78, balloonCol(att), att);
 				hurtPlayer(vic);
@@ -1479,7 +1783,7 @@ public:
 	std::vector<Ent *> prey()
 	{
 		std::vector<Ent *> a;
-		for (int i = 0; i < 2; i++) if (flying(i)) a.push_back(&Pl[i]);
+		for (int i = 0; i < 2; i++) if (flying(i) && !safe()) a.push_back(&Pl[i]);
 		for (auto &e : E) if (e.st == FLY || e.st == CHUTE) a.push_back(&e);
 		return a;
 	}
@@ -1513,7 +1817,7 @@ public:
 		if (mode == PLAY) {
 			sparkT -= dt;
 			if (sparkT <= 0) {
-				if (sparks.size() < 3 && !clouds.empty()) { auto &c = clouds[(size_t)rnd(0, (float)clouds.size() - .01f)]; if (c.warn <= 0) c.warn = 1.3f; }
+				if (sparks.size() < (wave >= 9 ? 4u : 3u) && !clouds.empty()) { auto &c = clouds[(size_t)rnd(0, (float)clouds.size() - .01f)]; if (c.warn <= 0) c.warn = 1.3f; }
 				sparkT = std::max(5.f, 15 - wave * 1.2f) * rnd(.7f, 1.3f);
 			}
 		}
@@ -1532,6 +1836,14 @@ public:
 				if (s.x > q.x - 6 && s.x < q.x + q.w + 6 && s.y > q.y - 6 && s.y < q.y + q.h + 6) {
 					if (oy <= q.y - 6 || oy >= q.y + q.h + 6) { s.vy = -s.vy; s.y = oy; } else { s.vx = -s.vx; s.x = ox; }
 				}
+			for (auto &sp : spins) {   // lightning glances off the spinners, at the same speed
+				glm::vec2 n, surf, v(s.vx, s.vy);
+				float pen;
+				if (!touchSpinner(sp, { s.x, s.y }, 6, n, pen, surf)) continue;
+				const float in = glm::dot(v, n);
+				if (in < 0) { v -= n * (2 * in); s.vx = v.x; s.vy = v.y; sp.hit = std::max(sp.hit, .6f); }
+				s.x += n.x * pen; s.y += n.y * pen;
+			}
 			for (int i = 0; i < 2; i++)
 				if (flying(i) && Pl[i].inv <= 0 && fabsf(wdx(s.x - Pl[i].x)) < 16 && fabsf(s.y - Pl[i].y) < 18) { sfx.zap(); burst(Pl[i].x, Pl[i].y - 62, lin(balloonCol(i)), 10); killPlayer(i); }
 		}
@@ -1564,11 +1876,13 @@ public:
 		if (mode == TITLE || mode == OVER) { flapEdge[0] = flapEdge[1] = false; }
 		if (menuMsgT > 0) menuMsgT -= dt;
 		if (mode == TITLE) return;
-		for (int i = 0; i < 2; i++) upPlayer(i, dt);
-		for (auto &e : E) upEnemy(e, dt);
+		upSpinners(dt);
+		for (int i = 0; i < 2; i++) { upPlayer(i, dt); if (hasP[i]) bounceOff(Pl[i], dt); }
+		for (auto &e : E) { upEnemy(e, dt); bounceOff(e, dt); }
 		combat();
 		upFish(dt);
 		upSparks(dt);
+		upArrows(dt);
 		upBubbles(dt);
 		for (int i = 0; i < nPl; i++)
 			if (respawnP[i] > 0) { respawnP[i] -= dt; if (respawnP[i] <= 0 && mode != OVER) spawnPlayer(i); }
@@ -1577,6 +1891,8 @@ public:
 			int bonus = 500 * wave;
 			for (int i = 0; i < nPl; i++) if (livesP[i] >= 0) scoreP[i] += bonus;
 			mode = CLEAR; clearT = 2.6f;
+			sparks.clear(); arrows.clear();
+			for (auto &c : clouds) c.warn = 0;
 			showBanner("Wave clear", "+" + std::to_string(bonus) + " bonus"); sfx.coin();
 		}
 		if (mode == CLEAR) { clearT -= dt; if (clearT <= 0) startWave(); }
@@ -1684,12 +2000,13 @@ public:
 		vkCmdDraw(cb, 6, 1, 0, 0);
 	}
 	/* One static model, lit and fogged like the dragons (skin.frag, no tint) */
-	void drawStatic(vkglTF::Model &m, const glm::mat4 &M)
+	void drawStatic(vkglTF::Model &m, const glm::mat4 &M, glm::vec4 tint = glm::vec4(0))
 	{
 		if (instCount >= MAX_INST) return;
 		InstUBO *u = (InstUBO *)((uint8_t *)instBuf[currentBuffer].mapped + instStride * instCount);
 		u->model = M;
-		u->tint = glm::vec4(0, 0, glm::determinant(glm::mat3(M)) < 0 ? -1.f : 0.f, 0);
+		if (glm::determinant(glm::mat3(M)) < 0) tint.z = -1;
+		u->tint = tint;   // x: 0 plain, 4 a storm cloud (y glow, w its height), 5 the shark (y mouth open 0-1, w swim phase)
 		vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pMesh);
 		vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, skinLayout, 0, 1, &sceneSet[currentBuffer], 0, nullptr);
 		uint32_t dyn = (uint32_t)(instStride * instCount);
@@ -1785,8 +2102,92 @@ public:
 		for (auto &c : clouds) {
 			bool f = c.warn > 0 && ((int)(c.warn * 12) % 2 == 0);
 			glm::vec3 pos(X(c.p.x), Y(c.p.y) + sinf(gt * 1.2f + c.p.x) * .06f, 0);
+			if (hasAct) {
+				// breathes slowly; lights up from inside, flickering, before it lets a spark go
+				const int k = (int)(&c - clouds.data());
+				const float br = sinf(gt * .9f + c.p.x) * .02f;
+				float glow = 0;
+				if (c.warn > 0) glow = (.35f + .65f * fabsf(sinf(c.warn * 19) * sinf(c.warn * 7.3f + 1))) * std::min(1.f, (1.35f - c.warn) * 3);
+				glm::mat4 M = glm::translate(glm::mat4(1), pos + glm::vec3(0, .1f, 0));
+				M = glm::rotate(M, sinf(gt * .5f + k * 2.f) * .1f, { 0, 1, 0 });
+				drawStatic(actCloud, glm::scale(M, { (k % 2 ? -1.95f : 1.95f) * (1 + br), 1.5f * (1 - br), 1.6f }), { 4, glow, 0, pos.y });
+				bindPrim();
+				if (glow > .45f) {
+					// short forked bolts under the cloud, a new shape every few frames
+					std::mt19937 r((unsigned)(c.warn * 14) * 31 + k);
+					auto rf = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(r); };
+					for (int n = 0; n < 2; n++) {
+						glm::vec3 q = pos + glm::vec3(rf(-1.1f, 1.1f), -.7f, .25f);
+						for (int j = 0; j < 4; j++) {
+							const glm::vec3 e = q + glm::vec3(rf(-.22f, .22f), -rf(.12f, .24f), 0);
+							segment(q, e, .035f - .007f * j, glm::vec4(1, .95f, .62f, 1), { 2, 0, 3.2f, 0 });
+							q = e;
+						}
+					}
+				}
+				continue;
+			}
 			puff(pos, .95f, f ? glm::vec4(1, .97f, .75f, 1) : glm::vec4(lin(0x636d93), 1), f ? glm::vec4(2, 0, 1.6f, 0) : glm::vec4(0));
 			puff(pos + glm::vec3(.1f, .35f, .3f), .75f, f ? glm::vec4(1, 1, .9f, 1) : glm::vec4(lin(0x8a93b6), 1), f ? glm::vec4(2, 0, 1.4f, 0) : glm::vec4(0));
+		}
+	}
+
+	/* Glossy pink balls on ivory bars, with gold collars and a gold hub ring */
+	void drawShark()
+	{
+		if (hasAct && fish.on) {
+			// nose first out of the water, mouth wide; it snaps shut on its catch and tips over going back in
+			const float k = std::min(1.f, fish.t / 1.25f), up = sinf(glm::pi<float>() * k);
+			const float sink = 1 - glm::smoothstep(.05f, .5f, up);          // hidden below the surface at both ends
+			const float bite = fish.grab ? .12f + .1f * fabsf(sinf(gt * 16)) : std::min(1.f, .25f + fish.t * 3);
+			glm::mat4 S = glm::translate(glm::mat4(1), { X(fish.x), Y(fish.y) + .25f - sink * 1.65f, 0 });
+			S = glm::rotate(S, (k - .5f) * -.45f, { 0, 0, 1 });
+			S = glm::rotate(S, .35f + sinf(fish.t * 5) * .22f, { 0, 1, 0 });
+			drawStatic(actShark, glm::scale(S, glm::vec3(1.9f)), { 5, bite, 0, gt * 13 });
+			bindPrim();
+		}
+	}
+	void drawSpinners()
+	{
+		const glm::vec4 gold(lin(0xf2b02e), 1), ivory(lin(0xf6efe0), 1);
+		for (auto &s : spins) {
+			const float grow = 1 + .14f * s.hit;
+			const glm::vec4 pink(glm::mix(lin(0xf0208a), glm::vec3(1, .75f, .85f), .55f * s.hit), 1);
+			const glm::mat4 F = glm::rotate(glm::translate(glm::mat4(1), { X(s.p.x), Y(s.p.y), 0 }), -s.a, { 0, 0, 1 });
+			const float arm = SPIN_ARM / SC, ball = SPIN_BALL / SC, hub = SPIN_HUB / SC, turn = glm::half_pi<float>();
+			if (hasAct) {
+				drawStatic(actSpinner, glm::scale(F, glm::vec3(grow)), { 0, .3f * s.hit, 0, 0 });
+				bindPrim();
+				if (rtSupported && rtOn) for (float o : { -1.f, 1.f }) rtBalls.push_back({ F * TRS({ o * arm, 0, 0 }, glm::vec3(ball * grow)), glm::vec4(lin(0xc4202a), 1) });
+				continue;
+			}
+			prim(sCyl, F * TRS({}, { SPIN_BAR / SC * .7f, 2 * arm, SPIN_BAR / SC * .7f }, { 0, 0, turn }), ivory, { 0, .7f, 0, 0 });
+			for (float o : { -1.f, 1.f }) {
+				const glm::mat4 B = F * TRS({ o * arm, 0, 0 }, glm::vec3(ball * grow));
+				prim(sSphere, B, pink, { 3, .95f, 0, 0 });
+				if (rtSupported && rtOn) rtBalls.push_back({ B, pink });
+				// collar where the bar meets the ball, and a band half way along
+				prim(sTorus, F * TRS({ o * (arm - ball * .92f), 0, 0 }, glm::vec3(ball * .42f), { 0, turn, 0 }), gold, { 0, .9f, 0, 0 });
+				prim(sTorus, F * TRS({ o * (hub + .06f), 0, 0 }, glm::vec3(ball * .34f), { 0, turn, 0 }), gold, { 0, .9f, 0, 0 });
+			}
+			prim(sTorus, F * TRS({}, glm::vec3(hub * .85f)), gold, { 0, .9f, 0, 0 });
+			prim(sSphere, F * TRS({}, { hub * .62f, hub * .62f, hub * .8f }), pink, { 3, .95f, 0, 0 });
+		}
+	}
+
+	void drawArrows()
+	{
+		const glm::vec4 wood(lin(0x9a6a3c), 1), steel(lin(0xd5dbe6), 1), red(lin(0xe5383b), 1);
+		for (auto &a : arrows) {
+			if (a.warn > 0) continue;   // still only the warning (drawn with the HUD)
+			const float d = a.vx > 0 ? 1.f : -1.f;
+			// brought toward the camera along its line of sight: same place on screen, but in front of the clouds
+			const glm::vec3 eye(sceneData.camPos), at = eye + (glm::vec3(X(a.x), Y(a.y), 0) - eye) * .93f;
+			const glm::mat4 F = glm::scale(glm::translate(glm::mat4(1), at), { d * .93f, .93f, .93f });
+			prim(sCyl, F * TRS({}, { .045f, 1.3f, .045f }, { 0, 0, glm::half_pi<float>() }), wood, { 0, .3f, 0, 0 });
+			prim(sCone, F * TRS({ .78f, 0, 0 }, { .13f, .34f, .09f }, { 0, 0, -glm::half_pi<float>() }), steel, { 0, .9f, 0, 0 });
+			for (int k = 0; k < 3; k++)
+				prim(sBox, F * glm::rotate(glm::mat4(1), k * 2.0944f + gt * 6, glm::vec3(1, 0, 0)) * TRS({ -.55f, .1f, 0 }, { .3f, .17f, .02f }, { 0, 0, -.25f }), red, { 0, .2f, 0, 0 });
 		}
 	}
 
@@ -1954,8 +2355,8 @@ public:
 	void drawEffects()
 	{
 		const Palette &p = PAL[pal];
-		// fish
-		if (fish.on) {
+		// fish: drawn here only when its model is missing (see drawShark)
+		if (fish.on && !hasAct) {
 			float open = fish.t > .25f && !fish.grab ? std::min(1.f, (fish.t - .25f) * 5) : .2f;
 			glm::vec3 c(X(fish.x), Y(fish.y) - .1f, 0);
 			glm::mat4 F = glm::rotate(glm::translate(glm::mat4(1), c), sinf(fish.t * 3) * .12f, { 0, 0, 1 });
@@ -2052,6 +2453,9 @@ public:
 		if (hasBackdrop) drawBackdrop();
 		bindPrim();
 		drawWorld();
+		drawShark();
+		drawSpinners();
+		drawArrows();
 		// dragons (with copies at the screen's edges while they wrap round)
 		auto drawWith = [&](Ent &e) {
 			bool show = e.st != GONE || fish.grab == &e;
@@ -2119,7 +2523,8 @@ public:
 	}
 	void text(ImDrawList *dl, float size, glm::vec2 pos, uint32_t rgb, const std::string &s, float align = 0, float alpha = 1)
 	{
-		ImFont *font = ImGui::GetFont();
+		ImFont *font = size > height * .037f ? fontMid : fontSmall;
+		if (!font) font = ImGui::GetFont();
 		ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0, s.c_str());
 		ImVec2 at(pos.x - ext.x * align, pos.y);
 		const ImU32 shadow = IM_COL32(10, 16, 48, (int)(200 * alpha));
@@ -2129,6 +2534,30 @@ public:
 			dl->AddText(font, size, ImVec2(at.x, at.y + o * size * .05f + size * .03f), shadow, s.c_str());
 		}
 		dl->AddText(font, size, at, col, s.c_str());
+	}
+	/* A heading: chunky letters, light at the top and deeper at the foot, in a dark
+	 * outline with a drop shadow */
+	void heading(ImDrawList *dl, float size, glm::vec2 pos, uint32_t top, uint32_t foot, const std::string &s, float alpha = 1)
+	{
+		ImFont *font = fontBig ? fontBig : fontMid ? fontMid : ImGui::GetFont();
+		const ImVec2 ext = font->CalcTextSizeA(size, FLT_MAX, 0, s.c_str());
+		const ImVec2 at(floorf(pos.x - ext.x * .5f), floorf(pos.y));
+		const float r = size * .045f;
+		// fading, the overlapping outline copies add up: weaken each one so the whole fades evenly
+		const int oa = (int)(255 * (alpha >= 1 ? 1.f : alpha * alpha * alpha));
+		dl->AddText(font, size, ImVec2(at.x, at.y + size * .085f), IM_COL32(8, 10, 34, (int)(150 * alpha)), s.c_str());
+		for (int i = 0; i < 16; i++) {
+			const float a = i * glm::two_pi<float>() / 16;
+			dl->AddText(font, size, ImVec2(at.x + cosf(a) * r, at.y + sinf(a) * r), IM_COL32(38, 22, 64, oa), s.c_str());
+		}
+		const int v0 = dl->VtxBuffer.Size;
+		dl->AddText(font, size, at, IM_COL32_WHITE, s.c_str());
+		for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+			ImDrawVert &v = dl->VtxBuffer[i];
+			const float k = clampf((v.pos.y - at.y) / size * 1.5f - .3f, 0, 1);
+			auto ch = [&](int sh) { return (int)(((top >> sh) & 255) * (1 - k) + ((foot >> sh) & 255) * k + .5f); };
+			v.col = IM_COL32(ch(16), ch(8), ch(0), (int)(255 * alpha));
+		}
 	}
 	void OnUpdateUIOverlay(vks::UIOverlay *) override
 	{
@@ -2163,14 +2592,21 @@ public:
 			glm::vec2 s = toScreen(t.x, t.y - t.t * 40);
 			text(dl, 36 * u, s, t.col, t.s, .5f, 1 - t.t / 1.1f);
 		}
+		for (auto &w : arrows)   // an arrow is about to come from this side, at this height
+			if (w.warn > 0 && (int)(w.warn * 10) % 2 == 0) {
+				const bool left = w.vx > 0;
+				const float y = toScreen(W / 2, w.y).y, x = left ? 70 * u : width - 70 * u, d = left ? 1.f : -1.f;
+				dl->AddTriangleFilled(ImVec2(x + d * 46 * u, y), ImVec2(x - d * 26 * u, y - 36 * u), ImVec2(x - d * 26 * u, y + 36 * u), IM_COL32(255, 70, 60, 235));
+				text(dl, 60 * u, { x + d * 84 * u, y - 32 * u }, 0xff5a4a, "!", .5f);
+			}
 		if (bannerT >= 0) {
 			float a = bannerT < .3f ? bannerT / .3f : bannerT > 1.8f ? (2.2f - bannerT) / .4f : 1;
-			text(dl, 110 * u, { width * .5f, height * .36f }, 0xffffff, banner1, .5f, clampf(a, 0, 1));
+			heading(dl, 120 * u, { width * .5f, height * .355f }, 0xffffff, 0xbfd4ff, banner1, clampf(a, 0, 1));
 			if (!banner2.empty()) text(dl, 54 * u, { width * .5f, height * .36f + 125 * u }, 0xffe27a, banner2, .5f, clampf(a, 0, 1));
 		}
 		auto panel = [&](const std::string &h, const std::string &l1, const std::string &l2) {
 			dl->AddRectFilled(ImVec2(0, 0), ImVec2((float)width, (float)height), IM_COL32(11, 16, 48, 120));
-			text(dl, 130 * u, { width * .5f, height * .26f }, 0xffffff, h, .5f);
+			heading(dl, 150 * u, { width * .5f, height * .245f }, 0xffffff, 0xbfd4ff, h);
 			text(dl, 46 * u, { width * .5f, height * .26f + 170 * u }, 0xffffff, l1, .5f);
 			text(dl, 46 * u, { width * .5f, height * .26f + 235 * u }, 0xffe27a, l2, .5f);
 		};
@@ -2179,7 +2615,7 @@ public:
 			dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2((float)width, height * .34f), IM_COL32(11, 16, 48, 150), IM_COL32(11, 16, 48, 150), IM_COL32(11, 16, 48, 0), IM_COL32(11, 16, 48, 0));
 			dl->AddRectFilledMultiColor(ImVec2(0, height * .64f), ImVec2((float)width, (float)height), IM_COL32(11, 16, 48, 0), IM_COL32(11, 16, 48, 0), IM_COL32(11, 16, 48, 170), IM_COL32(11, 16, 48, 170));
 			const float bob = sinf(gt * 1.4f) * 6 * u;
-			text(dl, 150 * u, { width * .5f, height * .07f + bob }, 0xffe27a, "DragonFight", .5f);
+			heading(dl, 175 * u, { width * .5f, height * .05f + bob }, 0xfff3a0, 0xff9a2e, "DragonFight");
 			text(dl, 40 * u, { width * .5f, height * .07f + 175 * u }, 0xffffff, "Climb above a rival, drop onto its balloon, then bump it off its parachute.", .5f);
 			const char *items[3] = { "1 Player", "2 Players  -  Co-op", "2 Players  -  Versus" };
 			for (int i = 0; i < 3; i++) {

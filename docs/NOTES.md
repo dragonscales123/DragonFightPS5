@@ -17,6 +17,9 @@ coding assistant).
 | Builds 8-9 | Ray-traced reflections and the new water shader; reflections calmed so they read clearly; foam kept white. |
 | Build 10 | Seven more floating islands, chosen per time of day. |
 | Builds 11-12 | Title screen with a close-up camera and mode menu, music, two-player co-op and versus, rivals' visible power-up; the title uses the open meadow island. |
+| Build 13 | The backdrop repainted at 3808 x 2176; text drawn sharp at 4K; spinners, twelve stages, smarter rivals, arrows across the top. |
+| Build 14 | Models for the shark-fish, the storm clouds and the spinners; clouds light up before a spark. |
+| Build 15 (v1.1.0) | Nothing hurts a player once the wave is cleared; spinners moved off the islands; rivals under a parachute pass them. |
 
 ## 2. The program
 
@@ -30,7 +33,7 @@ the template's base class (dynamic rendering, Vulkan 1.3).
 - Camera: perspective, fov 30 degrees, eye at about (camX, 1.6 + camY, 25.6), drifting
   towards the players. The title screen has its own close-up camera on the middle
   island.
-- Layouts (`LEDGES`, `LAYOUTS`) hold the collision rectangles; the scenery models are
+- The ledges and the stage table hold the collision rectangles; the scenery models are
   fitted to them (`drawScenery`).
 
 ### Entities and rules
@@ -46,8 +49,17 @@ the template's base class (dynamic rendering, Vulkan 1.3).
   a "Tougher!" popup and jingle.
 - Rivals chase the nearest flying player, never fly into the sea on purpose (they look
   half a second ahead and climb early, with a last-resort lift).
-- Hazards: the fish (grabs anything low over the water), sparks from storm clouds,
-  bubbles (500 points).
+- Hazards: the shark-fish (grabs anything low over the water) and sparks from storm
+  clouds. Bubbles are worth 500 points.
+- Stages: twelve, each with its platforms, clouds and spinners. Past the last, stages 5
+  to 12 come round again, faster each time.
+- Spinners (from wave 3): two balls on a turning bar; some glide. Dragons and sparks
+  bounce off, nothing pops. A spinner is never over an island, so its top can be walked.
+  Rivals under a parachute pass them, or they would bounce on top for ages.
+- Arrows: a player who stays at the top of the screen gets a warning at the edge, then an
+  arrow at balloon height. Teal and gold rivals wait lower down for such a player.
+- From "Wave clear" to the next wave nothing can hurt a player (`safe()`); the sea throws
+  them back.
 - Fixed 60 Hz update (`update`), drawing at the display rate.
 
 ### Rendering
@@ -58,9 +70,11 @@ the template's base class (dynamic rendering, Vulkan 1.3).
   (static scenery), `pWater` (the sea with ray queries), and the compute pipeline
   `pSkinCS`.
 - Dragons: CPU-computed joint matrices per instance in a dynamic UBO (`InstUBO`:
-  model, 24 joints, tint), up to 48 instances a frame. `tint`: x = colour (0 as
+  model, 24 joints, tint), up to 64 instances a frame. `tint`: x = colour (0 as
   painted, 1 teal rival, 2 gold rival, 3 player 2's blue Pip), y = flash, z = old
-  colour (or -1 for a mirrored static model), w = blend to the new colour.
+  colour (or -1 for a mirrored static model), w = blend to the new colour. The storm
+  clouds use x = 4 (y = glow) and the shark-fish x = 5 (`mesh.vert` opens its mouth by y
+  and sways its body).
 - Animation: clips baked by `tools/blender/anim_clips.py` into `.dfanim` files:
   per frame, each bone's rotation as a model-space delta on its rest pose. The game
   samples the clip for the dragon's state, crossfades over 0.16 s, layers the flap
@@ -126,8 +140,17 @@ light bar per player through `pad_player_vibrate` / `pad_player_light_bar`.
 - The console's address is private: it never goes into the repository or logs.
 - The title writes its best score to `dragonfight_best.txt` in its folder.
 
+- Checks on a PC: `ps5/tools/host-reference.sh` renders the real game with a software
+  Vulkan driver, ray tracing included. `DF_SOAK=1` plays 24 waves without drawing and
+  checks the stage table; `DF_STAGE=<wave>` leaves that stage on screen for the picture.
+
 ## 5. Lessons worth keeping
 
+- Enlarge a painting in tiles with a low image-to-image strength; one 4K pass changes the
+  scene.
+- Bake a font at the size it is drawn; scaling a small one up is what made the title soft.
+- A sample is compiled inside a namespace, so it cannot override the template's weak
+  functions (`ps5OverlayFont`): load fonts in the constructor.
 - The template's glTF loader read `JOINTS_0` as 16-bit only; Blender writes 8-bit for
   small skeletons. Fixed in the loader (both widths, honouring byte stride).
 - A model mirrored with a negative scale turns its front faces into back faces; the
@@ -141,7 +164,7 @@ light bar per player through `pad_player_vibrate` / `pad_player_light_bar`.
 
 ## 6. Ideas not done yet
 
-- A painted-style storm-cloud model to replace the smooth puffs.
+- Reflections of the shark-fish and the storm clouds in the sea.
 - Wide platforms built from two islands instead of one stretched island.
 - More music: a night variation, a wave-clear fanfare.
 - Online leaderboard or more game modes.

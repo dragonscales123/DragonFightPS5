@@ -39,11 +39,25 @@ void main()
 	vec3 s = texture(baseColor, uv).rgb;               // sRGB-encoded texels
 	// tint.x: 0 as painted, 1 teal rival, 2 gold rival, 3 player 2 (blue Pip);
 	// tint.z/w: a rival's colour before it powered up, and how far it has blended to tint.x
-	if (ins.tint.x > 0.5 || ins.tint.z > 0.5) s = mix(recolour(s, ins.tint.z), recolour(s, ins.tint.x), ins.tint.w);
+	if (ins.tint.x < 3.5 && (ins.tint.x > 0.5 || ins.tint.z > 0.5)) s = mix(recolour(s, ins.tint.z), recolour(s, ins.tint.x), ins.tint.w);
 	vec3 base = pow(s, vec3(2.2));
 	vec3 n = normalize(wNrm);
 	// tint.z < 0: a mirrored model, whose front faces show as back faces
 	if (gl_FrontFacing == (ins.tint.z < 0.0)) n = -n;
-	vec3 c = shade(base, n, wPos, 0.45) + vec3(ins.tint.y);
+	if (ins.tint.x > 3.5 && ins.tint.x < 4.5) {
+		// a storm cloud: matte, soft light that wraps round it, stormy underneath; tint.y lights it from inside
+		vec3 V = normalize(sc.camPos.xyz - wPos);
+		float facing = max(dot(n, V), 0.0);
+		float h = clamp((wPos.y - ins.tint.w + 0.9) / 2.0, 0.0, 1.0);
+		vec3 dark = mix(vec3(0.20, 0.22, 0.42), vec3(1.0), smoothstep(0.05, 0.85, h * 0.75 + (n.y * 0.5 + 0.5) * 0.25));
+		float wrap = max((dot(n, normalize(sc.lightDir.xyz)) + 0.45) / 1.45, 0.0);
+		vec3 hemi = mix(sc.ground.rgb, sc.skyTop.rgb, n.y * 0.5 + 0.5) * sc.sunCol.w;
+		vec3 col = base * dark * (hemi + sc.sunCol.rgb * wrap * wrap) + sc.skyBot.rgb * pow(1.0 - facing, 3.0) * 0.18 * h;
+		float lit = ins.tint.y * (0.12 + 2.4 * facing * facing * facing * (1.0 - 0.7 * h));
+		col = mix(col, col * vec3(1.15, 0.95, 0.75), ins.tint.y) + (0.25 + base) * vec3(1.35, 0.95, 0.38) * lit;
+		outColor = finish(fogged(col, wPos), 1.0);
+		return;
+	}
+	vec3 c = shade(base, n, wPos, 0.45) + vec3(ins.tint.x > 4.5 ? 0.0 : ins.tint.y);
 	outColor = finish(fogged(c, wPos), 1.0);
 }
